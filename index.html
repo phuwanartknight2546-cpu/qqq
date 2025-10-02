@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>รายงานทำความสะอาดห้องน้ำ</title>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-storage-compat.js"></script>
+<style>
+    body { font-family: Arial; margin: 20px; }
+    input, textarea { width: 100%; margin-bottom: 10px; padding: 5px; }
+    button { padding: 10px 20px; cursor:pointer; }
+    .report { border: 1px solid #ccc; padding: 10px; margin-bottom: 10px; }
+    img { max-width: 200px; display:block; margin-top:5px; }
+</style>
+</head>
+<body>
+
+<h1>เพิ่มรายงานทำความสะอาด</h1>
+<p id="today"></p>
+
+<textarea id="before" placeholder="รายละเอียดก่อนทำ"></textarea>
+<input type="file" id="beforeImg">
+
+<textarea id="after" placeholder="รายละเอียดหลังทำ"></textarea>
+<input type="file" id="afterImg">
+
+<button onclick="addReport()">ตกลง</button>
+
+<hr>
+
+<h2>รายงานย้อนหลัง</h2>
+<div id="reports"></div>
+
+<script>
+  // 1️⃣ Firebase config (ใส่ค่าโปรเจกต์ของคุณเอง)
+  const firebaseConfig = {
+    apiKey: "YOUR_API_KEY",
+    authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+    projectId: "YOUR_PROJECT_ID",
+    storageBucket: "YOUR_PROJECT_ID.appspot.com",
+    messagingSenderId: "YOUR_SENDER_ID",
+    appId: "YOUR_APP_ID"
+  };
+
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.firestore();
+  const storage = firebase.storage();
+
+  // 2️⃣ แสดงวันที่
+  const todayElem = document.getElementById("today");
+  todayElem.textContent = "วันที่: " + new Date().toLocaleDateString();
+
+  // 3️⃣ ฟังก์ชันอัปโหลดไฟล์
+  async function uploadFile(file) {
+    if (!file) return null;
+    const fileRef = storage.ref("cleanReports/" + Date.now() + "_" + file.name);
+    await fileRef.put(file);
+    return await fileRef.getDownloadURL();
+  }
+
+  // 4️⃣ เพิ่มข้อมูล
+  async function addReport() {
+    const before = document.getElementById("before").value.trim();
+    const after = document.getElementById("after").value.trim();
+    const beforeFile = document.getElementById("beforeImg").files[0];
+    const afterFile = document.getElementById("afterImg").files[0];
+
+    // อัปโหลดไฟล์ (ถ้ามี)
+    const beforeImgUrl = await uploadFile(beforeFile);
+    const afterImgUrl = await uploadFile(afterFile);
+
+    await db.collection("cleanReports").add({
+      date: firebase.firestore.Timestamp.now(),
+      before: before,
+      beforeImg: beforeImgUrl || "",
+      after: after,
+      afterImg: afterImgUrl || ""
+    });
+
+    alert("บันทึกเรียบร้อย!");
+    document.getElementById("before").value = "";
+    document.getElementById("after").value = "";
+    document.getElementById("beforeImg").value = "";
+    document.getElementById("afterImg").value = "";
+    loadReports();
+  }
+
+  // 5️⃣ โหลดรายงานย้อนหลัง
+  function loadReports() {
+    const reportsDiv = document.getElementById("reports");
+    reportsDiv.innerHTML = "";
+
+    db.collection("cleanReports")
+      .orderBy("date", "desc")
+      .get()
+      .then((snapshot) => {
+        snapshot.forEach((doc) => {
+          const data = doc.data();
+          const div = document.createElement("div");
+          div.className = "report";
+          div.innerHTML = `
+            <strong>วันที่:</strong> ${data.date.toDate().toLocaleString()}<br>
+            <strong>ก่อนทำ:</strong> ${data.before || "-"} 
+            ${data.beforeImg ? `<img src="${data.beforeImg}" alt="ก่อนทำ">` : ""}
+            <br>
+            <strong>หลังทำ:</strong> ${data.after || "-"} 
+            ${data.afterImg ? `<img src="${data.afterImg}" alt="หลังทำ">` : ""}
+          `;
+          reportsDiv.appendChild(div);
+        });
+      });
+  }
+
+  // โหลดครั้งแรก
+  loadReports();
+</script>
+
+</body>
+</html>
